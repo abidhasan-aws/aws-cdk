@@ -120,6 +120,7 @@ Flags come in three types:
 | [@aws-cdk/core:validateAgainstDefaultRules](#aws-cdkcorevalidateagainstdefaultrules) | Treat CloudFormation Validate findings as errors | 2.262.0 | config |
 | [@aws-cdk/aws-ecs:removeEmptyLoadBalancers](#aws-cdkaws-ecsremoveemptyloadbalancers) | Render an empty `LoadBalancers` array on an ECS service that has no target groups | 2.269.0 | fix |
 | [@aws-cdk/aws-cloudfront:defaultViewerProtocolPolicyRedirectToHttps](#aws-cdkaws-cloudfrontdefaultviewerprotocolpolicyredirecttohttps) | Default Distribution cache behaviors to redirect HTTP viewer requests to HTTPS | 2.273.0 | new default |
+| [@aws-cdk/aws-events:inputPathsMapUsesObjectKeys](#aws-cdkaws-eventsinputpathsmapusesobjectkeys) | Use the object's own keys as `InputPathsMap` keys in `RuleTargetInput.fromObject()` | V2NEXT | fix |
 
 <!-- END table -->
 
@@ -172,6 +173,7 @@ The following json shows the current recommended set of flags, as `cdk init` wou
     "@aws-cdk/aws-elasticloadbalancingv2:networkLoadBalancerWithSecurityGroupByDefault": true,
     "@aws-cdk/aws-elasticloadbalancingv2:usePostQuantumTlsPolicy": true,
     "@aws-cdk/aws-events:eventsTargetQueueSameAccount": true,
+    "@aws-cdk/aws-events:inputPathsMapUsesObjectKeys": true,
     "@aws-cdk/aws-events:requireEventBusPolicySid": true,
     "@aws-cdk/aws-iam:importedRoleStackSafeDefaultPolicyName": true,
     "@aws-cdk/aws-iam:minimizePolicies": true,
@@ -2609,6 +2611,34 @@ viewer then follows with a second request. That additional request is billable.
 | 2.273.0 | `false` | `true` |
 
 **Compatibility with old behavior:** Set `viewerProtocolPolicy: ViewerProtocolPolicy.ALLOW_ALL` explicitly on each behavior to keep the old default.
+
+
+### @aws-cdk/aws-events:inputPathsMapUsesObjectKeys
+
+*Use the object's own keys as `InputPathsMap` keys in `RuleTargetInput.fromObject()`*
+
+Flag type: Backwards incompatible bugfix
+
+When `RuleTargetInput.fromObject()` references the event through `EventField`, the CDK
+synthesizes an `InputTransformer`. Without this flag every `InputPathsMap` key is derived
+from the JSON path, so `{ myName: EventField.fromPath('$.detail.name') }` renders the key
+`detail-name` instead of `myName`, and the keys do not match the ones you wrote.
+
+When this flag is enabled, a top-level property whose whole value is an `EventField` uses the
+property's name as its `InputPathsMap` key, as long as the name contains only letters, digits,
+underscores and hyphens. Fields nested deeper, embedded in a larger string, or under a name that
+is not a valid key keep the key derived from their path; such a key gets a numeric suffix
+when it would collide with another key.
+
+The value delivered to the target does not change. Enabling this changes the
+`InputPathsMap` keys and `InputTemplate` placeholders in the synthesized template, so the
+affected rules are updated on the next deployment.
+
+
+| Since | Unset behaves like | Recommended value |
+| ----- | ----- | ----- |
+| (not in v1) |  |  |
+| V2NEXT | `false` | `true` |
 
 
 <!-- END details -->

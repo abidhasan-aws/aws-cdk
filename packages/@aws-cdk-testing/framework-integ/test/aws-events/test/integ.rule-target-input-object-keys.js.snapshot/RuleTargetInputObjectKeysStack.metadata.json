@@ -1,0 +1,82 @@
+{
+  "/RuleTargetInputObjectKeysStack/Queue": [
+    {
+      "type": "aws:cdk:analytics:construct",
+      "data": "*"
+    }
+  ],
+  "/RuleTargetInputObjectKeysStack/Rule": [
+    {
+      "type": "aws:cdk:analytics:construct",
+      "data": {
+        "eventPattern": {
+          "source": "*"
+        }
+      }
+    },
+    {
+      "type": "aws:cdk:analytics:method",
+      "data": {
+        "addEventPattern": [
+          {
+            "source": "*"
+          }
+        ]
+      }
+    },
+    {
+      "type": "aws:cdk:analytics:method",
+      "data": {
+        "addTarget": [
+          {}
+        ]
+      }
+    }
+  ],
+  "/RuleTargetInputObjectKeysStack/BootstrapVersion": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "BootstrapVersion"
+    }
+  ],
+  "/RuleTargetInputObjectKeysStack/CheckBootstrapVersion": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "CheckBootstrapVersion"
+    }
+  ],
+  "/RuleTargetInputObjectKeysStack/Queue/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "Queue4A7E3555"
+    }
+  ],
+  "/RuleTargetInputObjectKeysStack/Queue/Policy": [
+    {
+      "type": "aws:cdk:analytics:construct",
+      "data": {
+        "queues": [
+          "*"
+        ]
+      }
+    }
+  ],
+  "/RuleTargetInputObjectKeysStack/Rule/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "Rule4C995B7F"
+    }
+  ],
+  "/RuleTargetInputObjectKeysStack/Exports/Output{\"Ref\":\"Queue4A7E3555\"}": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "ExportsOutputRefQueue4A7E3555425E8BD3"
+    }
+  ],
+  "/RuleTargetInputObjectKeysStack/Queue/Policy/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QueuePolicy25439813"
+    }
+  ]
+}

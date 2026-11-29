@@ -1,6 +1,7 @@
 import { Template } from '../../assertions';
 import { User } from '../../aws-iam';
 import * as cdk from '../../core';
+import * as cxapi from '../../cx-api';
 import type { IRuleTarget } from '../lib';
 import { EventField, RuleTargetInput, Schedule } from '../lib';
 import { Rule } from '../lib/rule';
@@ -241,6 +242,216 @@ describe('input', () => {
                   '\"}',
                 ],
               ],
+            },
+          },
+        ],
+      });
+    });
+  });
+
+  describe('object keys in InputPathsMap', () => {
+    function makeRule(flag?: boolean) {
+      const app = new cdk.App(flag === undefined ? {} : {
+        context: { [cxapi.EVENTS_INPUT_PATHS_MAP_USES_OBJECT_KEYS]: flag },
+      });
+      const stack = new cdk.Stack(app, 'Stack');
+      const rule = new Rule(stack, 'Rule', {
+        schedule: Schedule.rate(cdk.Duration.minutes(1)),
+      });
+      return { stack, rule };
+    }
+
+    test.each([undefined, false])('keys are derived from the path when the flag is %p', (flag) => {
+      // GIVEN
+      const { stack, rule } = makeRule(flag);
+
+      // WHEN
+      rule.addTarget(new SomeTarget(RuleTargetInput.fromObject({
+        myName: EventField.fromPath('$.detail.name'),
+        myUUID: EventField.fromPath('$.detail.uuid'),
+      })));
+
+      // THEN
+      Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+        Targets: [
+          {
+            InputTransformer: {
+              InputPathsMap: {
+                'detail-name': '$.detail.name',
+                'detail-uuid': '$.detail.uuid',
+              },
+              InputTemplate: '{"myName":<detail-name>,"myUUID":<detail-uuid>}',
+            },
+          },
+        ],
+      });
+    });
+
+    test('top-level keys are used when the flag is enabled', () => {
+      // GIVEN
+      const { stack, rule } = makeRule(true);
+
+      // WHEN
+      rule.addTarget(new SomeTarget(RuleTargetInput.fromObject({
+        myName: EventField.fromPath('$.detail.name'),
+        myUUID: EventField.fromPath('$.detail.uuid'),
+        literal: 'value',
+      })));
+
+      // THEN
+      Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+        Targets: [
+          {
+            InputTransformer: {
+              InputPathsMap: {
+                myName: '$.detail.name',
+                myUUID: '$.detail.uuid',
+              },
+              InputTemplate: '{"myName":<myName>,"myUUID":<myUUID>,"literal":"value"}',
+            },
+          },
+        ],
+      });
+    });
+
+    test('nested, embedded and invalidly named fields keep path-derived keys when the flag is enabled', () => {
+      // GIVEN
+      const { stack, rule } = makeRule(true);
+
+      // WHEN
+      rule.addTarget(new SomeTarget(RuleTargetInput.fromObject({
+        'nested': { inner: EventField.fromPath('$.detail.inner') },
+        'text': `id ${EventField.fromPath('$.detail.id')}`,
+        'not.valid': EventField.fromPath('$.detail.dotted'),
+      })));
+
+      // THEN
+      Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+        Targets: [
+          {
+            InputTransformer: {
+              InputPathsMap: {
+                'detail-inner': '$.detail.inner',
+                'detail-id': '$.detail.id',
+                'detail-dotted': '$.detail.dotted',
+              },
+              InputTemplate: '{"nested":{"inner":<detail-inner>},"text":"id <detail-id>","not.valid":<detail-dotted>}',
+            },
+          },
+        ],
+      });
+    });
+
+    test('a path referenced under an object key and elsewhere reuses the object key when the flag is enabled', () => {
+      // GIVEN
+      const { stack, rule } = makeRule(true);
+
+      // WHEN
+      rule.addTarget(new SomeTarget(RuleTargetInput.fromObject({
+        nested: { again: EventField.fromPath('$.detail.name') },
+        myName: EventField.fromPath('$.detail.name'),
+        alias: EventField.fromPath('$.detail.name'),
+      })));
+
+      // THEN
+      Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+        Targets: [
+          {
+            InputTransformer: {
+              InputPathsMap: {
+                myName: '$.detail.name',
+                alias: '$.detail.name',
+              },
+              InputTemplate: '{"nested":{"again":<myName>},"myName":<myName>,"alias":<alias>}',
+            },
+          },
+        ],
+      });
+    });
+
+    test('generated keys that would collide with object keys get a suffix when the flag is enabled', () => {
+      // GIVEN
+      const { stack, rule } = makeRule(true);
+
+      // WHEN
+      rule.addTarget(new SomeTarget(RuleTargetInput.fromObject({
+        'nested': { value: EventField.fromPath('$.detail-name') },
+        'detail-name': EventField.fromPath('$.detail.name'),
+      })));
+
+      // THEN
+      Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+        Targets: [
+          {
+            InputTransformer: {
+              InputPathsMap: {
+                'detail-name-2': '$.detail-name',
+                'detail-name': '$.detail.name',
+              },
+              InputTemplate: '{"nested":{"value":<detail-name-2>},"detail-name":<detail-name>}',
+            },
+          },
+        ],
+      });
+    });
+
+    test('generated keys that would collide with each other get a suffix when the flag is enabled', () => {
+      // GIVEN
+      const { stack, rule } = makeRule(true);
+
+      // WHEN
+      rule.addTarget(new SomeTarget(RuleTargetInput.fromObject({
+        nested: {
+          first: EventField.fromPath('$.detail.a-b'),
+          second: EventField.fromPath('$.detail.a.b'),
+        },
+      })));
+
+      // THEN
+      Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+        Targets: [
+          {
+            InputTransformer: {
+              InputPathsMap: {
+                'detail-a-b': '$.detail.a-b',
+                'detail-a-b-2': '$.detail.a.b',
+              },
+              InputTemplate: '{"nested":{"first":<detail-a-b>,"second":<detail-a-b-2>}}',
+            },
+          },
+        ],
+      });
+    });
+
+    test('fails when generated keys collide and the flag is disabled', () => {
+      // GIVEN
+      const { rule } = makeRule(false);
+
+      // WHEN / THEN
+      expect(() => rule.addTarget(new SomeTarget(RuleTargetInput.fromObject({
+        nested: {
+          first: EventField.fromPath('$.detail.a-b'),
+          second: EventField.fromPath('$.detail.a.b'),
+        },
+      })))).toThrow(/Single key 'detail-a-b' is used for two different JSON paths/);
+    });
+
+    test('text input is unaffected by the flag', () => {
+      // GIVEN
+      const { stack, rule } = makeRule(true);
+
+      // WHEN
+      rule.addTarget(new SomeTarget(RuleTargetInput.fromText(`name ${EventField.fromPath('$.detail.name')}`)));
+
+      // THEN
+      Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+        Targets: [
+          {
+            InputTransformer: {
+              InputPathsMap: {
+                'detail-name': '$.detail.name',
+              },
+              InputTemplate: '"name <detail-name>"',
             },
           },
         ],

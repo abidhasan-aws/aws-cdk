@@ -1,0 +1,20 @@
+{
+  "version": "54.0.0",
+  "files": {
+    "e327aef33d1612bc7949e540c7a6ba1c5ecd6e2b209fadf9eecdc01d8343b9ab": {
+      "displayName": "RuleTargetInputObjectKeysStack Template",
+      "source": {
+        "path": "RuleTargetInputObjectKeysStack.template.json",
+        "packaging": "file"
+      },
+      "destinations": {
+        "current_account-current_region-c1f43d81": {
+          "bucketName": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}",
+          "objectKey": "e327aef33d1612bc7949e540c7a6ba1c5ecd6e2b209fadf9eecdc01d8343b9ab.json",
+          "assumeRoleArn": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-${AWS::Region}"
+        }
+      }
+    }
+  },
+  "dockerImages": {}
+}

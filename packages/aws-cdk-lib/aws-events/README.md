@@ -118,6 +118,14 @@ rule.addTarget(new targets.LambdaFunction(fn, {
 The prop that takes a `RuleTargetInput` depends on the target: `event` on
 `LambdaFunction`, `message` on `SnsTopic` and `SqsQueue`.
 
+When the input references the event, the CDK synthesizes an `InputTransformer`. By
+default each `InputPathsMap` key is derived from the field's path, so the example
+above renders the keys `detail-instance-id` and `account`. Enable the
+`@aws-cdk/aws-events:inputPathsMapUsesObjectKeys` feature flag to use the property
+names of `fromObject()` instead, here `instance` and `account`. The flag applies to
+top-level properties whose whole value is an `EventField` and whose name contains only
+letters, digits, underscores and hyphens; other fields keep a key derived from their path.
+
 ### Role
 You can specify an IAM Role:
 

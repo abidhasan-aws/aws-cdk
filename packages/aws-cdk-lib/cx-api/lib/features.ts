@@ -160,6 +160,7 @@ export const DEFAULT_CROSS_STACK_REFERENCES = '@aws-cdk/core:defaultCrossStackRe
 export const VALIDATE_AGAINST_DEFAULT_RULES = '@aws-cdk/core:validateAgainstDefaultRules';
 export const ECS_REMOVE_EMPTY_LOAD_BALANCERS = '@aws-cdk/aws-ecs:removeEmptyLoadBalancers';
 export const CLOUDFRONT_DEFAULT_VIEWER_PROTOCOL_POLICY_REDIRECT_TO_HTTPS = '@aws-cdk/aws-cloudfront:defaultViewerProtocolPolicyRedirectToHttps';
+export const EVENTS_INPUT_PATHS_MAP_USES_OBJECT_KEYS = '@aws-cdk/aws-events:inputPathsMapUsesObjectKeys';
 
 export const FLAGS: Record<string, FlagInfo> = {
   //////////////////////////////////////////////////////////////////////
@@ -1977,6 +1978,30 @@ export const FLAGS: Record<string, FlagInfo> = {
     recommendedValue: true,
     unconfiguredBehavesLike: { v2: false },
     compatibilityWithOldBehaviorMd: 'Set `viewerProtocolPolicy: ViewerProtocolPolicy.ALLOW_ALL` explicitly on each behavior to keep the old default.',
+  },
+
+  //////////////////////////////////////////////////////////////////////
+  [EVENTS_INPUT_PATHS_MAP_USES_OBJECT_KEYS]: {
+    type: FlagType.BugFix,
+    summary: 'Use the object\'s own keys as `InputPathsMap` keys in `RuleTargetInput.fromObject()`',
+    detailsMd: `
+      When \`RuleTargetInput.fromObject()\` references the event through \`EventField\`, the CDK
+      synthesizes an \`InputTransformer\`. Without this flag every \`InputPathsMap\` key is derived
+      from the JSON path, so \`{ myName: EventField.fromPath('$.detail.name') }\` renders the key
+      \`detail-name\` instead of \`myName\`, and the keys do not match the ones you wrote.
+
+      When this flag is enabled, a top-level property whose whole value is an \`EventField\` uses the
+      property's name as its \`InputPathsMap\` key, as long as the name contains only letters, digits,
+      underscores and hyphens. Fields nested deeper, embedded in a larger string, or under a name that
+      is not a valid key keep the key derived from their path; such a key gets a numeric suffix
+      when it would collide with another key.
+
+      The value delivered to the target does not change. Enabling this changes the
+      \`InputPathsMap\` keys and \`InputTemplate\` placeholders in the synthesized template, so the
+      affected rules are updated on the next deployment.`,
+    introducedIn: { v2: 'V2NEXT' },
+    recommendedValue: true,
+    unconfiguredBehavesLike: { v2: false },
   },
 };
 

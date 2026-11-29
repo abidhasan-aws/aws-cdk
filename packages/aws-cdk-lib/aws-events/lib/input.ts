@@ -3,10 +3,11 @@ import type {
   IResolveContext,
 } from '../../core';
 import {
-  DefaultTokenResolver, Lazy, Stack, StringConcat, Token, Tokenization,
+  DefaultTokenResolver, FeatureFlags, Lazy, Stack, StringConcat, Token, Tokenization,
   UnscopedValidationError,
 } from '../../core';
 import { lit } from '../../core/lib/private/literal-string';
+import * as cxapi from '../../cx-api';
 import type { IRuleRef } from '../../interfaces/generated/aws-events-interfaces.generated';
 
 /**
@@ -75,6 +76,11 @@ export abstract class RuleTargetInput {
    *
    * May contain strings returned by `EventField.from()` to substitute in parts of the
    * matched event.
+   *
+   * When the `@aws-cdk/aws-events:inputPathsMapUsesObjectKeys` feature flag is enabled,
+   * a top-level property whose whole value is an `EventField` uses the property's own
+   * name as its key in `InputPathsMap`, provided the name contains only letters, digits,
+   * underscores and hyphens. Other fields keep a key derived from their path.
    *
    * @example
    *
@@ -207,12 +213,24 @@ export class FieldAwareEventInput extends RuleTargetInput {
     const pathToKey = new Map<string, string>();
     const inputPathsMap: {[key: string]: string} = {};
 
+    const isUsingObjectKeys = this.inputType === InputType.Object
+      && FeatureFlags.of(rule).isEnabled(cxapi.EVENTS_INPUT_PATHS_MAP_USES_OBJECT_KEYS);
+    const objectKeys = new Set<string>();
+    const input = isUsingObjectKeys ? keyTopLevelEventFields(this.input, objectKeys, pathToKey) : this.input;
+
     function keyForField(f: EventField) {
       const existing = pathToKey.get(f.path);
       if (existing !== undefined) { return existing; }
 
       fieldCounter += 1;
-      const key = f.displayHint || `f${fieldCounter}`;
+      let key = f.displayHint || `f${fieldCounter}`;
+      if (isUsingObjectKeys) {
+        // Keep generated keys clear of the object's own keys and of each other
+        const base = key;
+        for (let n = 2; objectKeys.has(key) || inputPathsMap[key] !== undefined; n++) {
+          key = `${base}-${n}`;
+        }
+      }
       pathToKey.set(f.path, key);
       return key;
     }
@@ -223,6 +241,11 @@ export class FieldAwareEventInput extends RuleTargetInput {
       }
 
       public resolveToken(t: Token, _context: IResolveContext) {
+        if (isObjectKeyEventField(t)) {
+          inputPathsMap[t.key] = t.path;
+          return `<${t.key}>`;
+        }
+
         if (!isEventField(t)) { return Token.asString(t); }
 
         const key = keyForField(t);
@@ -240,13 +263,13 @@ export class FieldAwareEventInput extends RuleTargetInput {
     let resolved: string;
     if (this.inputType === InputType.Multiline) {
       // JSONify individual lines
-      resolved = Tokenization.resolve(this.input, {
+      resolved = Tokenization.resolve(input, {
         scope: rule,
         resolver: new EventFieldReplacer(),
       });
       resolved = resolved.split('\n').map(stack.toJsonString).join('\n');
     } else {
-      resolved = stack.toJsonString(Tokenization.resolve(this.input, {
+      resolved = stack.toJsonString(Tokenization.resolve(input, {
         scope: rule,
         resolver: new EventFieldReplacer(),
       }));
@@ -296,6 +319,59 @@ export class FieldAwareEventInput extends RuleTargetInput {
       }
       return resolved;
     }
+  }
+}
+
+/**
+ * Return a copy of `input` in which every top-level property whose whole value is an
+ * `EventField` is replaced by a field keyed by the property's name.
+ *
+ * Names that are not valid `InputPathsMap` keys are left alone, so those fields keep
+ * the key derived from their path.
+ */
+function keyTopLevelEventFields(input: any, objectKeys: Set<string>, pathToKey: Map<string, string>): any {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)
+    || Token.isUnresolved(input) || Object.getPrototypeOf(input) !== Object.prototype) {
+    return input;
+  }
+
+  const ret: { [key: string]: any } = {};
+  for (const [key, value] of Object.entries(input)) {
+    const token = typeof value === 'string' ? Tokenization.reverse(value, { failConcat: false }) : undefined;
+    if (token !== undefined && isEventField(token) && VALID_INPUT_PATHS_MAP_KEY.test(key)) {
+      objectKeys.add(key);
+      if (!pathToKey.has(token.path)) {
+        pathToKey.set(token.path, key);
+      }
+      ret[key] = new ObjectKeyEventField(token.path, key).toString();
+    } else {
+      ret[key] = value;
+    }
+  }
+  return ret;
+}
+
+/**
+ * Keys EventBridge accepts in `InputPathsMap`
+ */
+const VALID_INPUT_PATHS_MAP_KEY = /^[A-Za-z0-9_-]{1,256}$/;
+
+/**
+ * An `EventField` that was the whole value of an object property, keyed by that property's name
+ */
+class ObjectKeyEventField implements IResolvable {
+  public readonly creationStack: string[] = ['Token stack traces are no longer captured'];
+
+  constructor(public readonly path: string, public readonly key: string) {
+    Object.defineProperty(this, OBJECT_KEY_EVENT_FIELD_SYMBOL, { value: true });
+  }
+
+  public resolve(_ctx: IResolveContext): any {
+    return this.path;
+  }
+
+  public toString() {
+    return Token.asString(this, { displayHint: this.key });
   }
 }
 
@@ -421,4 +497,9 @@ function isEventField(x: any): x is EventField {
   return EVENT_FIELD_SYMBOL in x;
 }
 
+function isObjectKeyEventField(x: any): x is ObjectKeyEventField {
+  return OBJECT_KEY_EVENT_FIELD_SYMBOL in x;
+}
+
 const EVENT_FIELD_SYMBOL = Symbol.for('@aws-cdk/aws-events.EventField');
+const OBJECT_KEY_EVENT_FIELD_SYMBOL = Symbol.for('@aws-cdk/aws-events.ObjectKeyEventField');

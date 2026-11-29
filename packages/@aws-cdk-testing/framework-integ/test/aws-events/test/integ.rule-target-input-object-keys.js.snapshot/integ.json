@@ -1,0 +1,14 @@
+{
+  "version": "54.0.0",
+  "testCases": {
+    "RuleTargetInputObjectKeysTest/DefaultTest": {
+      "stacks": [
+        "RuleTargetInputObjectKeysStack"
+      ],
+      "assertionStack": "RuleTargetInputObjectKeysTest/DefaultTest/DeployAssert",
+      "assertionStackName": "RuleTargetInputObjectKeysTestDefaultTestDeployAssertBE953B03"
+    }
+  },
+  "enableLookups": true,
+  "minimumCliVersion": "2.1131.0"
+}
